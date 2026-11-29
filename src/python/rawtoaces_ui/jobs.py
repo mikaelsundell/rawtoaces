@@ -29,6 +29,34 @@ class ConversionOptions:
         return dict(self.parameters)
 
 
+@dataclass
+class RenderJob:
+    id: int
+    filename: str
+    status: str = "Pending"
+    parameters: dict = field(default_factory=dict)
+    output: str = ""
+    display_encoded: bool = False
+    error: str = ""
+    marked: bool = False
+    kind: str = "raw"
+
+    def to_dict(self):
+        from dataclasses import asdict
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class RenderRequest:
+    job_id: int
+    filename: str
+    options: ConversionOptions
+
+    @property
+    def destination(self):
+        return output_path(self.filename, self.options.output_dir, self.options.output_format)
+
+
 def output_path(filename: str, output_dir: str, output_format: str = "exr") -> Path:
     source = Path(filename).resolve()
     directory = Path(output_dir).expanduser().resolve() if output_dir else source.parent

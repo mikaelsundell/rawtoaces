@@ -72,6 +72,7 @@ class ImagePanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         toolbar = QHBoxLayout()
         open_image = QPushButton("Open EXR…")
+        self.open_button = open_image
         open_image.clicked.connect(self._open)
         toolbar.addWidget(open_image)
         self.save_button = QPushButton("Save as…")
@@ -85,6 +86,8 @@ class ImagePanel(QWidget):
         self.view.view_changed.connect(self.changed)
         for title, callback in [("Fit", self.view.fit), ("1:1", self.view.actual_size)]:
             button = QPushButton(title)
+            if title == "Fit":
+                button.setToolTip("Fit image (Z when the image view has focus)")
             button.clicked.connect(callback)
             toolbar.addWidget(button)
         layout.addLayout(toolbar)

@@ -25,7 +25,10 @@ def main():
     from .main_window import MainWindow
 
     window = MainWindow(rawtoaces)
-    if len(sys.argv) > 1:
-        window.add_paths(sys.argv[1:])
     window.show()
+    if len(sys.argv) == 2:
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, lambda: window.open_file(sys.argv[1]))
+    elif len(sys.argv) > 2:
+        window.add_paths(sys.argv[1:])
     return app.exec()

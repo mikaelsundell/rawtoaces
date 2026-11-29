@@ -48,9 +48,9 @@ Conversion workflow
    ``illuminant``, ``cmf``, and ``training``. An explicitly supplied
    ``RAWTOACES_DATA_PATH`` can prefill the field. The application does not
    search sibling checkouts or guess this location. The chosen path is saved.
-2. Drag RAW files or folders onto the queue, or use **Add files** and
-   **Add folder**. Duplicate inputs are ignored. An EXR dropped onto the
-   application opens in the image view.
+2. Open **Render Queue** from the toolbar or **View** menu. Drag RAW files or
+   folders onto the queue, or use **Add files** and **Add folder**. Duplicate
+   inputs are ignored. Imported EXRs become completed jobs for inspection.
 3. Review the properties. **Metadata** white balance and **Auto** matrix
    selection use each file's metadata and the available spectral data.
    Camera and lens override fields are empty initially, so a mixed-camera
@@ -64,13 +64,40 @@ Conversion workflow
    Enable **Create output folders**
    when needed. Overwriting is disabled initially. The application checks for
    existing outputs and filename collisions before starting the batch.
-5. Select **Convert to ACES**. The queue reports completion per file and shows
-   the conversion log. A successful output opens automatically in the viewer;
-   selecting an already converted queue item reopens that output.
+5. Select **Render All**, or select jobs and choose **Render Selected**.
+   Pending and failed jobs are submitted; completed jobs are skipped. Each job
+   captures the conversion settings and display-adjusted export controls at
+   submission, so later edits affect future submissions. The job cards show
+   pending, waiting, rendering, rendered, or failed status. Select a completed
+   job to inspect its output while other jobs continue rendering.
 
-Conversion runs in a child Python process using the same interpreter and
-bindings. **Stop after current image** finishes the active file and leaves the
-rest unprocessed. Closing during conversion follows the same behaviour.
+**Open** or entering a filename and pressing Return adds a single job and
+starts it immediately. If another image is rendering, that image finishes
+first, then the opened job runs ahead of the waiting jobs. The image view and
+property editors are disabled until this single job finishes; they become
+available again while the remaining batch continues. Opening a completed job
+with an existing output displays that output without rendering again.
+
+Batch rendering leaves the viewer and property editors available. Jobs may
+be added while rendering. **Remove** and **Clear** remove waiting or inactive
+jobs, preserving the active job and all output files. Use **Status** to mark
+selected jobs as already rendered, or return them to pending for another
+render. Overwrite checks still apply when rendering again.
+
+The queue and log are separate ``QDockWidget`` windows, initially hidden and
+floating to leave the main image and properties available. Show them using
+the toolbar or **View** menu, and drag their title bars to dock or undock them.
+
+Conversion runs serially in a persistent child Python process using the same
+interpreter and bindings. Native white-balance, matrix, and lens-map caches
+remain available across jobs and subsequent render submissions. Each job uses
+a fresh converter with its captured settings. Changing the spectral database
+directories restarts the worker before the next job to discard cached results
+from the previous database. A failed conversion leaves the worker available;
+if the process crashes, the active job fails and subsequent jobs use a new
+worker. **Stop after current image** finishes the active file and leaves the
+rest unprocessed. Closing during conversion follows the same behaviour and
+then shuts down the worker.
 
 Property categories
 -------------------
@@ -139,17 +166,19 @@ Other queue formats are written from the library's ACES conversion result.
 Interface resources
 -------------------
 
-``src/python/rawtoaces_ui/resources/main_window.ui`` defines the viewer,
-queue, log, properties, and action blocks. Python inserts the functional
+``src/python/rawtoaces_ui/resources/main_window.ui`` defines the file entry,
+viewer, properties, and action blocks. ``render_queue.ui`` and ``render_log.ui``
+define the dock contents. Python inserts the functional
 panels into those named containers at runtime through QtUiTools. A plain
 ``application.qss`` provides the gray palette while retaining the native Qt
-style. Both resources are staged, packaged, and installed with the application.
+style. These resources are staged, packaged, and installed with the application.
 
 Saved sessions
 --------------
 
 The application uses per-user Qt settings to save conversion parameters,
 the explicit data directory, viewer controls, window layout, category states,
-the queue, and output associations. Existing files are restored on startup;
-conversion starts only when requested. Changes are saved while using the
+the dock layout, job statuses, captured parameters, and output associations.
+Existing files are restored on startup; interrupted jobs return to pending
+and conversion starts only when requested. Changes are saved while using the
 application and again on exit.

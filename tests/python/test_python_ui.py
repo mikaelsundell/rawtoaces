@@ -17,7 +17,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from rawtoaces_ui.image_view import ImageView, configure_surface_format
-from rawtoaces_ui.jobs import ConversionOptions, output_path, validate_queue
+from rawtoaces_ui.jobs import ConversionOptions, RenderRequest, output_path, validate_queue
 from rawtoaces_ui.main_window import MainWindow
 from rawtoaces_ui.preview import PreviewImage, read_preview
 from rawtoaces_ui.color_management import ColorPipeline, default_view, views
@@ -38,6 +38,22 @@ def wait_until(app, predicate, timeout=30):
         app.processEvents()
         time.sleep(0.01)
     assert predicate(), "Timed out waiting for the asynchronous UI operation"
+
+
+@pytest.fixture(autouse=True)
+def close_render_services(app, monkeypatch):
+    queues = []
+    original = ConversionQueue.__init__
+    def initialize(queue, *args, **kwargs):
+        original(queue, *args, **kwargs)
+        queues.append(queue)
+    monkeypatch.setattr(ConversionQueue, "__init__", initialize)
+    yield
+    for queue in queues:
+        if queue.busy:
+            queue.cancel()
+            wait_until(app, lambda: not queue.busy, timeout=90)
+        queue.shutdown()
 
 
 def test_data_path_is_only_explicit(monkeypatch):
@@ -223,6 +239,233 @@ def test_failed_worker_reports_failure_and_finishes(app, tmp_path):
     assert "Conversion failed" in "".join(log)
 
 
+def render_inputs(tmp_path, names):
+    source = Path(__file__).resolve().parents[1] / "materials" / "blackmagic_cinema_camera_cinemadng.dng"
+    result = []
+    for name in names:
+        path = tmp_path / (name + ".dng")
+        shutil.copy2(source, path)
+        result.append(str(path))
+    return result
+
+
+def configure_window_render(window, tmp_path):
+    data = tmp_path / "spectral-data"
+    for name in ("camera", "illuminant", "cmf", "training"):
+        (data / name).mkdir(parents=True, exist_ok=True)
+    window.properties._setters["database_directories"]([str(data)])
+    window.properties._setters["output_dir"](str(tmp_path / "output"))
+    window.properties._setters["create_dirs"](True)
+    window.properties._setters["matrix_method"]("Metadata")
+    window.properties._setters["half_size"](True)
+
+
+def test_priority_waits_for_active_and_preserves_setting_snapshots(app, tmp_path):
+    first, last, priority = render_inputs(tmp_path, ["first", "last", "priority"])
+    queue = ConversionQueue()
+    options = ConversionOptions({"output_dir": str(tmp_path / "output"), "create_dirs": True,
+                                 "matrix_method": "Metadata", "half_size": True})
+    started, completed, finished = [], [], []
+    def on_started(job_id, filename):
+        started.append(job_id)
+        if job_id == 0:
+            assert queue.active_id == 0
+            queue.enqueue([RenderRequest(99, priority, options)], priority=True)
+            assert queue.active_id == 0
+            assert queue.pending_ids == [99, 1]
+            options.parameters["output_dir"] = str(tmp_path / "changed-after-submit")
+    queue.started.connect(on_started)
+    queue.completed.connect(lambda job_id, ok: completed.append((job_id, ok)))
+    queue.finished.connect(finished.append)
+    queue.start([first, last], options)
+    wait_until(app, lambda: bool(finished), timeout=90)
+    assert started == [0, 99, 1]
+    assert completed == [(0, True), (99, True), (1, True)]
+    for filename in (first, last, priority):
+        assert output_path(filename, str(tmp_path / "output")).is_file()
+    assert not (tmp_path / "changed-after-submit").exists()
+
+
+def test_single_open_priority_locks_then_unlocks_while_batch_continues(app, tmp_path):
+    first, last, priority = render_inputs(tmp_path, ["first", "last", "priority"])
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    window.add_paths([first, last], reveal=False)
+    started, finished, observations = [], [], []
+    def on_started(job_id, filename):
+        started.append(job_id)
+        if job_id == 0:
+            assert window.properties.isEnabled()
+            assert window.files.isEnabled()
+            window.open_file(priority)
+            observations.append(window.queue.pending_ids == [2, 1])
+            observations.append(not window.properties.isEnabled())
+            observations.append(not window.file_entry.isEnabled())
+        elif job_id == 1:
+            observations.append(window.properties.isEnabled())
+            observations.append(window.files.selected_ids() == [0])
+            observations.append(window.image_panel.filename == window.jobs[0].output)
+    def on_completed(job_id, success):
+        if job_id == 2:
+            observations.append(success and window.properties.isEnabled())
+            observations.append(window.queue.busy)
+            window.files.select_job(0)
+    window.queue.started.connect(on_started)
+    window.queue.completed.connect(on_completed)
+    window.queue.finished.connect(finished.append)
+    window.start_conversion()
+    wait_until(app, lambda: bool(finished), timeout=90)
+    assert started == [0, 2, 1]
+    assert all(observations), observations
+    assert all(job.status == "Rendered" for job in window.jobs)
+    assert window._single_job_id is None
+    window.close()
+
+
+def test_delete_waiting_jobs_keeps_active_job_and_stable_identity(app, tmp_path):
+    first, removed = render_inputs(tmp_path, ["active", "removed"])
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    window.add_paths([first, removed], reveal=False)
+    completed, finished = [], []
+    def on_started(job_id, filename):
+        window._clear()
+        assert [job.id for job in window.jobs] == [0]
+        assert window.queue.active_id == 0
+        assert window.queue.pending_ids == []
+    window.queue.started.connect(on_started)
+    window.queue.completed.connect(lambda job_id, success: completed.append((job_id, success)))
+    window.queue.finished.connect(finished.append)
+    window.start_conversion()
+    wait_until(app, lambda: bool(finished), timeout=90)
+    assert completed == [(0, True)]
+    assert window.jobs[0].status == "Rendered"
+    assert not output_path(removed, str(tmp_path / "output")).exists()
+    window.close()
+
+
+def test_docks_and_job_statuses_persist_without_resuming_work(app, tmp_path):
+    first, interrupted = render_inputs(tmp_path, ["marked", "interrupted"])
+    state = tmp_path / "settings.ini"
+    window = MainWindow(rawtoaces, state)
+    assert window.queue_dock.isFloating()
+    assert window.log_dock.isFloating()
+    assert window.queue_dock.isHidden() and window.log_dock.isHidden()
+    window.add_paths([first, interrupted], reveal=False)
+    window.files.select_job(0)
+    window._mark(True)
+    window.jobs[1].status = "Rendering"
+    window.queue_dock.setFloating(False)
+    window.close()
+    restored = MainWindow(rawtoaces, state)
+    assert [job.status for job in restored.jobs] == ["Rendered", "Pending"]
+    assert restored.jobs[0].marked
+    assert not restored.queue.busy
+    assert not restored.queue_dock.isFloating()
+    restored.close()
+
+
+def test_render_all_skips_marked_jobs(app, tmp_path):
+    skipped, rendered = render_inputs(tmp_path, ["skipped", "rendered"])
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    window.add_paths([skipped, rendered], reveal=False)
+    window.files.select_job(0)
+    window._mark(True)
+    started, finished = [], []
+    window.queue.started.connect(lambda job_id, _: started.append(job_id))
+    window.queue.finished.connect(finished.append)
+    window.start_conversion()
+    wait_until(app, lambda: bool(finished), timeout=90)
+    assert started == [1]
+    assert not output_path(skipped, str(tmp_path / "output")).exists()
+    assert window.jobs[1].status == "Rendered"
+    window.close()
+
+
+def test_failed_single_open_unlocks_editors_and_preserves_failed_job(app, tmp_path):
+    source = tmp_path / "broken.dng"
+    source.write_text("not a RAW image")
+    state = tmp_path / "settings.ini"
+    window = MainWindow(rawtoaces, state)
+    configure_window_render(window, tmp_path)
+    finished = []
+    window.queue.finished.connect(finished.append)
+    window.open_file(str(source))
+    assert not window.properties.isEnabled()
+    wait_until(app, lambda: bool(finished))
+    assert window.properties.isEnabled() and window.file_entry.isEnabled()
+    assert window._single_job_id is None
+    assert window.jobs[0].status == "Failed" and window.jobs[0].error
+    assert not window.jobs[0].output
+    window.close()
+    restored = MainWindow(rawtoaces, state)
+    assert restored.jobs[0].status == "Failed"
+    assert not restored.queue.busy
+    restored.close()
+
+
+def test_worker_reuses_process_and_native_cache_across_submissions(app, tmp_path):
+    first, second = render_inputs(tmp_path, ["first", "second"])
+    queue = ConversionQueue()
+    options = ConversionOptions({"output_dir": str(tmp_path / "output"), "create_dirs": True,
+                                 "matrix_method": "Metadata", "half_size": True, "verbosity": 1})
+    completed, log = [], []
+    queue.completed.connect(lambda job_id, ok: completed.append((job_id, ok)))
+    queue.output.connect(log.append)
+    queue.start([first], options)
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    pid = queue.worker_pid
+    assert pid > 0 and completed == [(0, True)], "".join(log)
+    log.clear()
+    queue.start([second], options)
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    assert queue.worker_pid == pid
+    assert completed == [(0, True), (0, True)], "".join(log)
+    wait_until(app, lambda: "Cache (matrix from DNG metadata): found in cache!" in "".join(log))
+    queue.shutdown()
+    assert queue.worker_pid == 0
+
+
+def test_worker_survives_conversion_failure_and_restarts_after_crash(app, tmp_path):
+    good, after_crash = render_inputs(tmp_path, ["good", "after-crash"])
+    bad = tmp_path / "broken.dng"
+    bad.write_text("not RAW data")
+    queue = ConversionQueue()
+    options = ConversionOptions({"output_dir": str(tmp_path / "output"), "create_dirs": True,
+                                 "matrix_method": "Metadata", "half_size": True})
+    completed, pids = [], []
+    queue.completed.connect(lambda job_id, ok: (completed.append((job_id, ok)), pids.append(queue.worker_pid)))
+    queue.start([str(bad), good], options)
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    assert completed == [(0, False), (1, True)]
+    assert pids[0] == pids[1] and pids[0] > 0
+    old_process = queue._process
+    def crash_once(job_id, filename):
+        if job_id == 20:
+            queue._process.kill()
+    queue.started.connect(crash_once)
+    queue.enqueue([RenderRequest(20, str(bad), options), RenderRequest(21, after_crash, options)])
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    assert completed[-2:] == [(20, False), (21, True)]
+    assert queue._process is not old_process
+
+
+def test_database_directory_change_recycles_worker(app, tmp_path):
+    first, second = render_inputs(tmp_path, ["first", "second"])
+    queue = ConversionQueue()
+    options = ConversionOptions({"output_dir": str(tmp_path / "output"), "create_dirs": True,
+                                 "matrix_method": "Metadata", "half_size": True})
+    queue.start([first], options)
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    process = queue._process
+    options.parameters["database_directories"] = [str(tmp_path / "different-database")]
+    queue.start([second], options)
+    wait_until(app, lambda: not queue.busy, timeout=90)
+    assert queue._process is not process
+    assert output_path(second, options.output_dir).is_file()
+
+
 @pytest.mark.skipif(os.environ.get("RTA_TEST_OPENGL") != "1", reason="Requires a native OpenGL window")
 def test_glsl_rendering_exposure_channels_views_and_orientation(app):
     view = ImageView()
@@ -236,6 +479,13 @@ def test_glsl_rendering_exposure_channels_views_and_orientation(app):
         assert QTest.qWaitForWindowExposed(view, 10000)
         wait_until(app, lambda: bool(view.gl_error) or (view.isValid() and view._texture is not None))
         assert not view.gl_error
+        view.activateWindow()
+        view.setFocus()
+        wait_until(app, view.hasFocus)
+        view.zoom = 2.0
+        view.pan = QPointF(20, 10)
+        QTest.keyClick(view, Qt.Key.Key_Z)
+        assert view.zoom == 1.0 and view.pan == QPointF() and view.fit_image
         def center():
             image = view.grabFramebuffer()
             colour = image.pixelColor(image.width() // 2, image.height() // 2)

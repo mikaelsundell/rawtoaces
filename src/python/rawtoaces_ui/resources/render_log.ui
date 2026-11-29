@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Contributors to the rawtoaces project. -->
+<ui version="4.0">
+ <class>RenderLogForm</class>
+ <widget class="QFrame" name="logBlock">
+  <property name="PanelBlock" stdset="0">
+   <bool>true</bool>
+  </property>
+  <layout class="QVBoxLayout" name="logLayout">
+   <property name="leftMargin">
+    <number>8</number>
+   </property>
+   <property name="topMargin">
+    <number>8</number>
+   </property>
+   <property name="rightMargin">
+    <number>8</number>
+   </property>
+   <property name="bottomMargin">
+    <number>8</number>
+   </property>
+   <item>
+    <widget class="QPlainTextEdit" name="conversionLog">
+     <property name="readOnly">
+      <bool>true</bool>
+     </property>
+     <property name="maximumBlockCount">
+      <number>3000</number>
+     </property>
+     <property name="placeholderText">
+      <string>Conversion messages appear here.</string>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources />
+ <connections />
+</ui>

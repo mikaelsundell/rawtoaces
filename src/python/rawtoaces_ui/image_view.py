@@ -8,7 +8,7 @@ import traceback
 from shiboken6 import VoidPtr
 
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QPainter, QColor, QColorSpace, QSurfaceFormat, QVector2D
+from PySide6.QtGui import QPainter, QColor, QColorSpace, QKeySequence, QShortcut, QSurfaceFormat, QVector2D
 from PySide6.QtOpenGL import (
     QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture,
     QOpenGLVertexArrayObject,
@@ -86,6 +86,9 @@ class ImageView(QOpenGLWidget):
         self.gl_error = ""
         self._render_failed = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.fit_shortcut = QShortcut(QKeySequence("Z"), self)
+        self.fit_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self.fit_shortcut.activated.connect(self.fit)
 
     def set_image(self, image):
         self.image = image
@@ -234,6 +237,7 @@ class ImageView(QOpenGLWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
             self._drag = event.position()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
