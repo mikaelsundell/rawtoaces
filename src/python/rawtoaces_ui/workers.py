@@ -73,7 +73,7 @@ class ConversionQueue(QObject):
                 raise ValueError("Multiple jobs would write the same output: " + str(request.destination))
             reserved[key] = request.job_id
             additions.append(RenderRequest(request.job_id, request.filename,
-                             ConversionOptions(deepcopy(request.options.parameters))))
+                             ConversionOptions(deepcopy(request.options.parameters)), request.batch_id))
         if priority:
             self._pending = additions + [request for request in self._pending
                                          if request.job_id not in requested_ids]
@@ -119,6 +119,7 @@ class ConversionQueue(QObject):
             self._start_worker()
         self.started.emit(request.job_id, request.filename)
         self._process.write((json.dumps({"job_id": request.job_id,
+                                        "batch_id": request.batch_id,
                                         "filename": request.filename,
                                         "options": request.options.to_dict()}) + "\n").encode("utf-8"))
 

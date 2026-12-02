@@ -43,61 +43,72 @@ build or bundle the C++ extension.
 Conversion workflow
 -------------------
 
-1. In **Database & diagnostics**, explicitly select the ``data`` directory
-   inside your ``rawtoaces-data`` checkout, containing ``camera``,
+The application starts on **Batch**, with a source-file list as the main
+workspace. **Settings**, **Preview**, **Queue**, and **Activity** are separate
+tabs, also available through the **View** menu.
+
+1. Use **Open Source**, **Add Folder**, or drag files and folders onto **Batch**.
+   Duplicate source paths within the draft are ignored. Embedded source
+   thumbnails load in the background; files without an embedded thumbnail
+   retain a file icon. These thumbnails show the camera preview, not the
+   result of the conversion settings. Select files to remove them, or use
+   **Clear Batch** to start a new file list.
+2. In **Settings → Database & diagnostics**, explicitly select the ``data``
+   directory inside your ``rawtoaces-data`` checkout, containing ``camera``,
    ``illuminant``, ``cmf``, and ``training``. An explicitly supplied
-   ``RAWTOACES_DATA_PATH`` can prefill the field. The application does not
-   search sibling checkouts or guess this location. The chosen path is saved.
-2. Open **Render Queue** from the toolbar or **View** menu. Drag RAW files or
-   folders onto the queue, or use **Add files** and **Add folder**. Duplicate
-   inputs are ignored. Imported EXRs become completed jobs for inspection.
-3. Review the properties. **Metadata** white balance and **Auto** matrix
-   selection use each file's metadata and the available spectral data.
-   Camera and lens override fields are empty initially, so a mixed-camera
-   batch retains its per-file metadata.
-4. Choose an output directory or leave it empty to write beside each input.
-   Select an installed OpenImageIO writer and pixel type in **Output**.
-   OpenEXR is the default; outputs use ``<source-stem>_aces.<extension>``.
-   Choose **Scene-linear ACES** to retain scene values where the format and
-   pixel type support them, or **Display-adjusted** to apply the current
-   viewer controls. Integer formats quantise and clip values.
-   Enable **Create output folders**
-   when needed. Overwriting is disabled initially. The application checks for
-   existing outputs and filename collisions before starting the batch.
-5. Select **Render All**, or select jobs and choose **Render Selected**.
-   Pending and failed jobs are submitted; completed jobs are skipped. Each job
-   captures the conversion settings and display-adjusted export controls at
-   submission, so later edits affect future submissions. The job cards show
-   pending, waiting, rendering, rendered, or failed status. Select a completed
-   job to inspect its output while other jobs continue rendering.
+   ``RAWTOACES_DATA_PATH`` can prefill this field. The application does not
+   search sibling checkouts or guess this location.
+3. Review the conversion settings for the entire batch. **Metadata** white
+   balance and **Auto** matrix selection use each file's metadata and the
+   available spectral data. Empty camera and lens overrides preserve each
+   file's identification in a mixed-camera batch.
+4. In **Output**, choose a destination or leave it empty to write beside each
+   input. Select an installed OpenImageIO writer and pixel type. OpenEXR is
+   the default; output names are ``<source-stem>_aces.<extension>``.
+   **Scene-linear ACES** retains scene values where the format and pixel type
+   support them. **Display-adjusted** captures the viewer controls when the
+   batch is added to the queue. Integer formats quantise and clip values.
+5. Optionally select one source and choose **Preview Selected**. This renders
+   a temporary image using a snapshot of the draft's conversion settings and
+   opens **Preview**. It does not add a queue job or write the final output.
+   Changes to conversion settings require another preview; viewer exposure,
+   channels, and view controls update inspection only. The preview label
+   distinguishes draft previews from existing queued outputs.
+6. Name the batch and choose **Add to Queue**. This captures the complete file
+   list, conversion parameters, destination, and display-adjusted export
+   controls. The draft file list clears for the next batch; current settings
+   remain available. Later draft edits do not change queued batches.
+7. Choose **Start Queue**, or select batches in **Queue** and choose
+   **Start Selected**. One batch runs at a time, with its files converted
+   sequentially. Expand a batch to see each file's status and output. The
+   batch progress counts completed files; the footer identifies the current
+   file and its position within the batch. Completed files are skipped on
+   subsequent starts; failed and pending files can be retried.
 
-**Open** or entering a filename and pressing Return adds a single job and
-starts it immediately. If another image is rendering, that image finishes
-first, then the opened job runs ahead of the waiting jobs. The image view and
-property editors are disabled until this single job finishes; they become
-available again while the remaining batch continues. Opening a completed job
-with an existing output displays that output without rendering again.
+Batch preparation, settings, preview inspection, and activity remain available
+while rendering. Selecting a completed file in **Queue** loads its output in
+**Preview**. **Load as New Batch** copies a queued batch's files and settings
+back to the draft without modifying the original job. **Remove Batch**
+removes inactive batches and **Clear Finished** removes completed batches;
+output files are preserved. **Status** can mark batches as already rendered
+or return them to pending. Overwrite checks still apply to another render.
 
-Batch rendering leaves the viewer and property editors available. Jobs may
-be added while rendering. **Remove** and **Clear** remove waiting or inactive
-jobs, preserving the active job and all output files. Use **Status** to mark
-selected jobs as already rendered, or return them to pending for another
-render. Overwrite checks still apply when rendering again.
+Output collisions and existing files are checked when adding a batch and
+again when starting jobs. Enable **Create output folders** when needed;
+overwriting is disabled initially. A failed file keeps its error in the queue
+while the remaining files continue. **Stop After Current File** finishes the
+active file and leaves the rest pending. Starting again resumes unfinished
+files. Closing during rendering follows the same behaviour before exiting.
 
-The queue and log are separate ``QDockWidget`` windows, initially hidden and
-floating to leave the main image and properties available. Show them using
-the toolbar or **View** menu, and drag their title bars to dock or undock them.
-
-Conversion runs serially in a persistent child Python process using the same
-interpreter and bindings. Native white-balance, matrix, and lens-map caches
-remain available across jobs and subsequent render submissions. Each job uses
-a fresh converter with its captured settings. Changing the spectral database
-directories restarts the worker before the next job to discard cached results
-from the previous database. A failed conversion leaves the worker available;
-if the process crashes, the active job fails and subsequent jobs use a new
-worker. **Stop after current image** finishes the active file and leaves the
-rest unprocessed. Closing during conversion follows the same behaviour and
-then shuts down the worker.
+Conversion runs in a persistent child process using the same interpreter and
+bindings. Files in a batch reuse a converter and native white-balance, matrix,
+and lens-map caches, as in the command-line application's sequential loop.
+Caches also remain available between batches. Changing the captured spectral
+database directories restarts the worker before the next file, discarding
+cached results from the previous database. Draft edits alone do not alter a
+running batch's database. If the worker crashes, the active file fails and the
+next file uses a new worker. Explicit preview requests run between files
+without changing the queued batch's captured settings.
 
 Property categories
 -------------------
@@ -151,7 +162,7 @@ tone mapper. Viewing adjustments leave the normal scene-linear ACES output
 unchanged. Display-adjusted exports use the matching OCIO CPU processor.
 
 Drag inside the image to pan, scroll to zoom, double-click to fit, or use
-**Fit** and **1:1**. Images larger than 2048 pixels on the longest side are
+**Fit** and **1:1**. Press **Z** with the image viewer focused to fit. Images larger than 2048 pixels on the longest side are
 downsampled for this first viewer; the label reports both the original and
 preview dimensions. Preview loading runs outside the UI thread.
 
@@ -166,9 +177,9 @@ Other queue formats are written from the library's ACES conversion result.
 Interface resources
 -------------------
 
-``src/python/rawtoaces_ui/resources/main_window.ui`` defines the file entry,
-viewer, properties, and action blocks. ``render_queue.ui`` and ``render_log.ui``
-define the dock contents. Python inserts the functional
+``src/python/rawtoaces_ui/resources/main_window.ui`` defines the batch toolbar,
+source, settings, preview, queue, activity, and action blocks. ``render_queue.ui`` and ``render_log.ui``
+define the queue and activity contents. Python inserts the functional
 panels into those named containers at runtime through QtUiTools. A plain
 ``application.qss`` provides the gray palette while retaining the native Qt
 style. These resources are staged, packaged, and installed with the application.
@@ -178,7 +189,8 @@ Saved sessions
 
 The application uses per-user Qt settings to save conversion parameters,
 the explicit data directory, viewer controls, window layout, category states,
-the dock layout, job statuses, captured parameters, and output associations.
-Existing files are restored on startup; interrupted jobs return to pending
-and conversion starts only when requested. Changes are saved while using the
+the draft file list and name, queued batches, per-file statuses, captured
+parameters, and output associations. The application starts on **Batch**;
+interrupted files return to pending and rendering starts only when requested.
+Sessions from the earlier single-file queue migrate to single-file batches. Changes are saved while using the
 application and again on exit.

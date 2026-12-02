@@ -4,96 +4,66 @@
 <ui version="4.0">
  <class>RenderQueueForm</class>
  <widget class="QFrame" name="queueBlock">
-  <property name="PanelBlock" stdset="0">
-   <bool>true</bool>
-  </property>
   <layout class="QVBoxLayout" name="queueBlockLayout">
-   <property name="leftMargin">
-    <number>8</number>
-   </property>
-   <property name="topMargin">
-    <number>8</number>
-   </property>
-   <property name="rightMargin">
-    <number>8</number>
-   </property>
-   <property name="bottomMargin">
-    <number>8</number>
-   </property>
    <item>
-    <widget class="QWidget" name="fileButtons">
-     <layout class="QHBoxLayout" name="fileButtonLayout">
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>0</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <widget class="QPushButton" name="addFilesButton">
-        <property name="text">
-         <string>Add files…</string>
-        </property>
-        <property name="toolTip">
-         <string>Add supported RAW image files to the queue.</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="addFolderButton">
-        <property name="text">
-         <string>Add folder…</string>
-        </property>
-        <property name="toolTip">
-         <string>Add RAW files from a folder.</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="removeButton">
-        <property name="text">
-         <string>Remove</string>
-        </property>
-        <property name="toolTip">
-         <string>Remove selected queue entries.</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="clearButton">
-        <property name="text">
-         <string>Clear</string>
-        </property>
-        <property name="toolTip">
-         <string>Clear the queue.</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <spacer name="fileButtonSpacer">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeHint">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-     </layout>
+    <widget class="QLabel" name="queueNote">
+     <property name="text">
+      <string>Each job is a batch with its own settings. Expand a batch to inspect per-file progress and outputs.</string>
+     </property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="queueHost">
-     <layout class="QVBoxLayout" name="queueHostLayout">
+    <layout class="QHBoxLayout" name="queueActions">
+     <item>
+      <widget class="QPushButton" name="loadBatchButton">
+       <property name="text">
+        <string>Load as New Batch</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="removeButton">
+       <property name="text">
+        <string>Remove Batch</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="clearButton">
+       <property name="text">
+        <string>Clear Finished</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="statusButton">
+       <property name="text">
+        <string>Status…</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="renderSelectedButton">
+       <property name="text">
+        <string>Start Selected</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="renderAllButton">
+       <property name="text">
+        <string>Start Queue</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QWidget" name="batchTreeHost">
+     <layout class="QVBoxLayout" name="batchTreeHostLayout">
+      <property name="spacing">
+       <number>0</number>
+      </property>
       <property name="leftMargin">
        <number>0</number>
       </property>
@@ -112,43 +82,9 @@
    <item>
     <widget class="QLabel" name="selectionInfo">
      <property name="text">
-      <string>Drop RAW files or folders into the queue. Drop an EXR to view it.</string>
-     </property>
-     <property name="wordWrap">
-      <bool>true</bool>
+      <string>No queued batches</string>
      </property>
     </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="queueActionLayout">
-     <item>
-      <widget class="QPushButton" name="statusButton">
-       <property name="text">
-        <string>Status…</string>
-       </property>
-       <property name="toolTip">
-        <string>Mark selected jobs as rendered or return them to pending.</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="renderSelectedButton">
-       <property name="text">
-        <string>Render Selected</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="renderAllButton">
-       <property name="text">
-        <string>Render All</string>
-       </property>
-       <property name="toolTip">
-        <string>Render pending and failed jobs, skipping completed jobs.</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
    </item>
   </layout>
  </widget>

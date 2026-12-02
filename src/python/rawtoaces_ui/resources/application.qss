@@ -72,3 +72,9 @@ QListWidget::item { border: 1px solid #494c51; background: #303236; }
 QListWidget::item:selected { border: 1px solid #8ca5c5; background: #354b65; }
 QFrame#jobCard, QFrame#jobCard QLabel { background: transparent; border: none; }
 QLabel#jobTitle { font-weight: bold; }
+QTabWidget::pane { border: 1px solid #494c51; background: #383a3d; }
+QTabBar::tab { background: #2b2d30; padding: 9px 22px; border: 1px solid #494c51; }
+QTabBar::tab:selected { background: #45494f; border-bottom-color: #7394b9; }
+QTreeWidget { background: #2b2d30; alternate-background-color: #303236; border: 1px solid #494c51; selection-background-color: #365780; }
+QTreeWidget::item { padding: 6px 4px; }
+QPushButton#addQueueButton, QPushButton#startButton { background: #365780; border-color: #6d8cb1; }

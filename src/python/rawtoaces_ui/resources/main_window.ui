@@ -4,69 +4,59 @@
 <ui version="4.0">
  <class>RawtoacesForm</class>
  <widget class="QWidget" name="rawtoacesForm">
-  <layout class="QVBoxLayout" name="mainLayout" stretch="0,1,0">
-   <property name="spacing">
-    <number>6</number>
-   </property>
-   <property name="leftMargin">
-    <number>6</number>
-   </property>
-   <property name="topMargin">
-    <number>6</number>
-   </property>
-   <property name="rightMargin">
-    <number>6</number>
-   </property>
-   <property name="bottomMargin">
-    <number>6</number>
-   </property>
+  <layout class="QVBoxLayout" name="mainLayout" stretch="0,0,1,0">
    <item>
-    <widget class="QFrame" name="openBlock">
+    <widget class="QFrame" name="toolbarBlock">
      <property name="PanelBlock" stdset="0">
       <bool>true</bool>
      </property>
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
-     </property>
-     <layout class="QHBoxLayout" name="openLayout">
-      <item>
-       <widget class="QLabel" name="fileLabel">
-        <property name="text">
-         <string>File</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLineEdit" name="fileEntry">
-        <property name="placeholderText">
-         <string>Open a RAW file to render and view it</string>
-        </property>
-        <property name="toolTip">
-         <string>Opening a RAW file creates a priority render job. The current render finishes first.</string>
-        </property>
-       </widget>
-      </item>
+     <layout class="QHBoxLayout" name="toolbarBlockLayout">
       <item>
        <widget class="QPushButton" name="openButton">
         <property name="text">
-         <string>Open…</string>
+         <string>Open Source…</string>
         </property>
        </widget>
       </item>
       <item>
-       <widget class="QToolButton" name="queueWindowButton">
+       <widget class="QPushButton" name="addFolderButton">
         <property name="text">
-         <string>Render Queue</string>
+         <string>Add Folder…</string>
         </property>
        </widget>
       </item>
       <item>
-       <widget class="QToolButton" name="logWindowButton">
+       <widget class="QPushButton" name="addQueueButton">
         <property name="text">
-         <string>Log</string>
+         <string>Add to Queue</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="startButton">
+        <property name="text">
+         <string>Start Queue</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="previewButton">
+        <property name="text">
+         <string>Preview Selected</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="queueButton">
+        <property name="text">
+         <string>Queue</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="activityButton">
+        <property name="text">
+         <string>Activity</string>
         </property>
        </widget>
       </item>
@@ -74,43 +64,108 @@
     </widget>
    </item>
    <item>
-    <widget class="QSplitter" name="mainSplitter">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+    <widget class="QFrame" name="summaryBlock">
+     <property name="PanelBlock" stdset="0">
+      <bool>true</bool>
      </property>
-     <property name="childrenCollapsible">
-      <bool>false</bool>
-     </property>
-     <widget class="QFrame" name="viewerBlock">
-      <property name="PanelBlock" stdset="0">
-       <bool>true</bool>
-      </property>
-      <layout class="QVBoxLayout" name="viewerLayout">
-       <property name="leftMargin">
-        <number>8</number>
-       </property>
-       <property name="topMargin">
-        <number>8</number>
-       </property>
-       <property name="rightMargin">
-        <number>8</number>
-       </property>
-       <property name="bottomMargin">
-        <number>8</number>
-       </property>
+     <layout class="QHBoxLayout" name="summaryBlockLayout">
+      <item>
+       <widget class="QLabel" name="batchNameLabel">
+        <property name="text">
+         <string>Draft batch</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLineEdit" name="batchName">
+        <property name="placeholderText">
+         <string>New batch</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="sourceCount">
+        <property name="text">
+         <string>No source files</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QTabWidget" name="workflowTabs">
+     <widget class="QWidget" name="batchTab">
+      <attribute name="title">
+       <string>Batch</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="sourceLayout">
        <item>
-        <widget class="QLabel" name="viewerTitle">
+        <widget class="QLabel" name="sourceNote">
          <property name="text">
-          <string>Image view</string>
-         </property>
-         <property name="BlockTitle" stdset="0">
-          <bool>true</bool>
+          <string>Build a batch of RAW images. Drop files or folders here; settings apply to every file in this batch.</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QWidget" name="viewerHost">
-         <layout class="QVBoxLayout" name="viewerHostLayout">
+        <widget class="QWidget" name="sourceHost">
+         <layout class="QVBoxLayout" name="sourceHostLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="sourceActions">
+         <item>
+          <widget class="QPushButton" name="removeSourceButton">
+           <property name="text">
+            <string>Remove Selected</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="clearSourceButton">
+           <property name="text">
+            <string>Clear Batch</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="settingsTab">
+      <attribute name="title">
+       <string>Settings</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="settingsLayout">
+       <item>
+        <widget class="QLabel" name="settingsNote">
+         <property name="text">
+          <string>These settings apply to the entire draft batch. Queued batches retain their captured settings.</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="propertiesHost">
+         <layout class="QVBoxLayout" name="propertiesHostLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
           <property name="leftMargin">
            <number>0</number>
           </property>
@@ -128,52 +183,80 @@
        </item>
       </layout>
      </widget>
-     <widget class="QFrame" name="propertiesBlock">
-      <property name="PanelBlock" stdset="0">
-       <bool>true</bool>
-      </property>
-      <property name="minimumSize">
-       <size>
-        <width>350</width>
-        <height>0</height>
-       </size>
-      </property>
-      <layout class="QVBoxLayout" name="propertiesLayout">
-       <property name="leftMargin">
-        <number>8</number>
-       </property>
-       <property name="topMargin">
-        <number>8</number>
-       </property>
-       <property name="rightMargin">
-        <number>8</number>
-       </property>
-       <property name="bottomMargin">
-        <number>8</number>
-       </property>
+     <widget class="QWidget" name="previewTab">
+      <attribute name="title">
+       <string>Preview</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="previewLayout">
        <item>
-        <widget class="QLabel" name="propertiesTitle">
+        <widget class="QLabel" name="previewNote">
          <property name="text">
-          <string>Conversion settings</string>
-         </property>
-         <property name="BlockTitle" stdset="0">
-          <bool>true</bool>
+          <string>Preview one selected file using the batch settings. Viewer controls affect inspection and display-adjusted exports.</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="dataButton">
-         <property name="text">
-          <string>Choose spectral data folder…</string>
-         </property>
-         <property name="toolTip">
-          <string>Explicitly select the data directory inside rawtoaces-data.</string>
-         </property>
+        <widget class="QWidget" name="viewerHost">
+         <layout class="QVBoxLayout" name="viewerHostLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+         </layout>
         </widget>
        </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="queueTab">
+      <attribute name="title">
+       <string>Queue</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="queueLayout">
        <item>
-        <widget class="QWidget" name="propertiesHost">
-         <layout class="QVBoxLayout" name="propertiesHostLayout">
+        <widget class="QWidget" name="queueHost">
+         <layout class="QVBoxLayout" name="queueHostLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+         </layout>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="activityTab">
+      <attribute name="title">
+       <string>Activity</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="activityLayout">
+       <item>
+        <widget class="QWidget" name="logHost">
+         <layout class="QVBoxLayout" name="logHostLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
           <property name="leftMargin">
            <number>0</number>
           </property>
@@ -198,20 +281,11 @@
      <property name="PanelBlock" stdset="0">
       <bool>true</bool>
      </property>
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
-     </property>
-     <layout class="QHBoxLayout" name="actionLayout">
+     <layout class="QHBoxLayout" name="actionBlockLayout">
       <item>
        <widget class="QProgressBar" name="conversionProgress">
         <property name="value">
          <number>0</number>
-        </property>
-        <property name="maximum">
-         <number>1</number>
         </property>
         <property name="textVisible">
          <bool>false</bool>
@@ -221,33 +295,14 @@
       <item>
        <widget class="QLabel" name="statusLabel">
         <property name="text">
-         <string>Ready</string>
+         <string>Ready to build a batch</string>
         </property>
        </widget>
       </item>
       <item>
        <widget class="QPushButton" name="stopButton">
         <property name="text">
-         <string>Stop after current image</string>
-        </property>
-        <property name="enabled">
-         <bool>false</bool>
-        </property>
-        <property name="toolTip">
-         <string>Finish the active image, then stop the remaining queue.</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="convertButton">
-        <property name="text">
-         <string>Render All</string>
-        </property>
-        <property name="default">
-         <bool>true</bool>
-        </property>
-        <property name="toolTip">
-         <string>Convert the queue using the current conversion settings.</string>
+         <string>Stop After Current File</string>
         </property>
        </widget>
       </item>

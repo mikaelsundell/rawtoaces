@@ -17,7 +17,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from rawtoaces_ui.image_view import ImageView, configure_surface_format
-from rawtoaces_ui.jobs import ConversionOptions, RenderRequest, output_path, validate_queue
+from rawtoaces_ui.jobs import BatchJob, ConversionOptions, RenderRequest, output_path, validate_queue
 from rawtoaces_ui.main_window import MainWindow
 from rawtoaces_ui.preview import PreviewImage, read_preview
 from rawtoaces_ui.color_management import ColorPipeline, default_view, views
@@ -94,12 +94,12 @@ def test_drop_adds_files_deduplicates_and_persists_parameters(app, tmp_path, mon
     mime.setUrls([QUrl.fromLocalFile(str(filename))])
     drag = QDragEnterEvent(QPoint(10, 10), Qt.DropAction.CopyAction, mime,
                            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
-    window.files.dragEnterEvent(drag)
+    window.sources.dragEnterEvent(drag)
     assert drag.isAccepted()
     drop = QDropEvent(QPointF(10, 10), Qt.DropAction.CopyAction, mime,
                       Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
-    window.files.dropEvent(drop)
-    window.files.dropEvent(drop)
+    window.sources.dropEvent(drop)
+    window.sources.dropEvent(drop)
     assert window.filenames == [str(filename)]
     assert window.properties.options().parameters["database_directories"] == []
     window.properties.fields["headroom"].setValue(4.0)
@@ -286,123 +286,210 @@ def test_priority_waits_for_active_and_preserves_setting_snapshots(app, tmp_path
     assert not (tmp_path / "changed-after-submit").exists()
 
 
-def test_single_open_priority_locks_then_unlocks_while_batch_continues(app, tmp_path):
-    first, last, priority = render_inputs(tmp_path, ["first", "last", "priority"])
+def make_batch(window, paths, name):
+    window.add_paths(paths)
+    window.batch_name.setText(name)
+    batch = window.add_to_queue()
+    assert batch is not None
+    return batch
+
+
+def test_batch_settings_are_captured_and_files_render_sequentially(app, tmp_path):
+    first, second, third = render_inputs(tmp_path, ["first", "second", "third"])
     window = MainWindow(rawtoaces, tmp_path / "settings.ini")
     configure_window_render(window, tmp_path)
-    window.add_paths([first, last], reveal=False)
-    started, finished, observations = [], [], []
-    def on_started(job_id, filename):
-        started.append(job_id)
-        if job_id == 0:
-            assert window.properties.isEnabled()
-            assert window.files.isEnabled()
-            window.open_file(priority)
-            observations.append(window.queue.pending_ids == [2, 1])
-            observations.append(not window.properties.isEnabled())
-            observations.append(not window.file_entry.isEnabled())
-        elif job_id == 1:
-            observations.append(window.properties.isEnabled())
-            observations.append(window.files.selected_ids() == [0])
-            observations.append(window.image_panel.filename == window.jobs[0].output)
-    def on_completed(job_id, success):
-        if job_id == 2:
-            observations.append(success and window.properties.isEnabled())
-            observations.append(window.queue.busy)
-            window.files.select_job(0)
-    window.queue.started.connect(on_started)
-    window.queue.completed.connect(on_completed)
-    window.queue.finished.connect(finished.append)
+    window.properties._setters["headroom"](2.0)
+    first_batch = make_batch(window, [first, second], "First camera")
+    assert window.filenames == []
+    window.properties._setters["headroom"](8.0)
+    window.properties._setters["output_dir"](str(tmp_path / "second-output"))
+    second_batch = make_batch(window, [third], "Second camera")
+    window.properties._setters["headroom"](12.0)
+    assert first_batch.parameters["headroom"] == 2.0
+    assert second_batch.parameters["headroom"] == 8.0
+    started, completed, captured, progress = [], [], [], []
+    window.queue.started.connect(lambda file_id, filename: (started.append(filename), captured.append(window.queue._active.options.parameters["headroom"])))
+    window.queue.completed.connect(lambda file_id, ok: (completed.append(ok), progress.append(first_batch.completed)))
     window.start_conversion()
-    wait_until(app, lambda: bool(finished), timeout=90)
-    assert started == [0, 2, 1]
-    assert all(observations), observations
-    assert all(job.status == "Rendered" for job in window.jobs)
-    assert window._single_job_id is None
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert started == [first, second, third]
+    assert captured == [2.0, 2.0, 8.0]
+    assert completed == [True, True, True]
+    assert progress == [1, 2, 2]
+    assert window.properties.isEnabled() and window.sources.isEnabled()
+    assert first_batch.status == second_batch.status == "Rendered"
+    assert output_path(first, str(tmp_path / "output")).is_file()
+    assert output_path(third, str(tmp_path / "second-output")).is_file()
+    assert window.progress.value() == 3
     window.close()
 
 
-def test_delete_waiting_jobs_keeps_active_job_and_stable_identity(app, tmp_path):
-    first, removed = render_inputs(tmp_path, ["active", "removed"])
+def test_batch_stop_finishes_current_file_and_can_resume(app, tmp_path):
+    first, second = render_inputs(tmp_path, ["first", "second"])
     window = MainWindow(rawtoaces, tmp_path / "settings.ini")
     configure_window_render(window, tmp_path)
-    window.add_paths([first, removed], reveal=False)
-    completed, finished = [], []
-    def on_started(job_id, filename):
-        window._clear()
-        assert [job.id for job in window.jobs] == [0]
-        assert window.queue.active_id == 0
-        assert window.queue.pending_ids == []
-    window.queue.started.connect(on_started)
-    window.queue.completed.connect(lambda job_id, success: completed.append((job_id, success)))
-    window.queue.finished.connect(finished.append)
+    batch = make_batch(window, [first, second], "Stopped batch")
+    def stop_once(file_id, filename):
+        if file_id == batch.files[0].id:
+            window._stop()
+    window.queue.started.connect(stop_once)
     window.start_conversion()
-    wait_until(app, lambda: bool(finished), timeout=90)
-    assert completed == [(0, True)]
-    assert window.jobs[0].status == "Rendered"
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert [entry.status for entry in batch.files] == ["Rendered", "Pending"]
+    assert batch.completed == 1
+    window.start_conversion()
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert batch.status == "Rendered" and batch.completed == 2
+    window.close()
+
+
+def test_remove_waiting_batch_preserves_active_batch_and_outputs(app, tmp_path):
+    first, second, removed = render_inputs(tmp_path, ["first", "second", "removed"])
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    active_batch = make_batch(window, [first, second], "Keep")
+    remove_batch = make_batch(window, [removed], "Remove")
+    def on_started(file_id, filename):
+        if filename == first:
+            window.files.select_batch(active_batch.id)
+            window.remove_batches()
+            assert active_batch in window.batches
+            window.files.select_batch(remove_batch.id)
+            window.remove_batches()
+    window.queue.started.connect(on_started)
+    window.start_conversion()
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert window.batches == [active_batch]
+    assert active_batch.status == "Rendered"
     assert not output_path(removed, str(tmp_path / "output")).exists()
     window.close()
 
 
-def test_docks_and_job_statuses_persist_without_resuming_work(app, tmp_path):
-    first, interrupted = render_inputs(tmp_path, ["marked", "interrupted"])
+def test_batches_draft_and_interrupted_statuses_persist(app, tmp_path):
+    first, interrupted, draft = render_inputs(tmp_path, ["marked", "interrupted", "draft"])
     state = tmp_path / "settings.ini"
     window = MainWindow(rawtoaces, state)
-    assert window.queue_dock.isFloating()
-    assert window.log_dock.isFloating()
-    assert window.queue_dock.isHidden() and window.log_dock.isHidden()
-    window.add_paths([first, interrupted], reveal=False)
-    window.files.select_job(0)
-    window._mark(True)
-    window.jobs[1].status = "Rendering"
-    window.queue_dock.setFloating(False)
+    configure_window_render(window, tmp_path)
+    batch = make_batch(window, [first, interrupted], "Saved batch")
+    batch.files[0].status, batch.files[0].marked = "Rendered", True
+    batch.files[1].status = "Rendering"
+    window.add_paths([draft])
+    window.batch_name.setText("Unqueued draft")
+    window.tabs.setCurrentIndex(3)
     window.close()
     restored = MainWindow(rawtoaces, state)
-    assert [job.status for job in restored.jobs] == ["Rendered", "Pending"]
-    assert restored.jobs[0].marked
+    assert restored.batches[0].name == "Saved batch"
+    assert [entry.status for entry in restored.batches[0].files] == ["Rendered", "Pending"]
+    assert restored.batches[0].parameters == batch.parameters
+    assert restored.filenames == [draft] and restored.batch_name.text() == "Unqueued draft"
+    assert restored.tabs.currentIndex() == 0
     assert not restored.queue.busy
-    assert not restored.queue_dock.isFloating()
     restored.close()
 
 
-def test_render_all_skips_marked_jobs(app, tmp_path):
+def test_render_all_skips_marked_batch(app, tmp_path):
     skipped, rendered = render_inputs(tmp_path, ["skipped", "rendered"])
     window = MainWindow(rawtoaces, tmp_path / "settings.ini")
     configure_window_render(window, tmp_path)
-    window.add_paths([skipped, rendered], reveal=False)
-    window.files.select_job(0)
+    marked = make_batch(window, [skipped], "Marked")
+    window.files.select_batch(marked.id)
     window._mark(True)
-    started, finished = [], []
-    window.queue.started.connect(lambda job_id, _: started.append(job_id))
-    window.queue.finished.connect(finished.append)
+    batch = make_batch(window, [rendered], "Render")
+    started = []
+    window.queue.started.connect(lambda file_id, filename: started.append(filename))
     window.start_conversion()
-    wait_until(app, lambda: bool(finished), timeout=90)
-    assert started == [1]
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert started == [rendered]
     assert not output_path(skipped, str(tmp_path / "output")).exists()
-    assert window.jobs[1].status == "Rendered"
+    assert batch.status == "Rendered"
     window.close()
 
 
-def test_failed_single_open_unlocks_editors_and_preserves_failed_job(app, tmp_path):
-    source = tmp_path / "broken.dng"
-    source.write_text("not a RAW image")
-    state = tmp_path / "settings.ini"
-    window = MainWindow(rawtoaces, state)
+def test_batch_reports_per_file_failure_and_continues(app, tmp_path):
+    good = render_inputs(tmp_path, ["good"])[0]
+    bad = tmp_path / "broken.dng"
+    bad.write_text("not a RAW image")
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
     configure_window_render(window, tmp_path)
-    finished = []
-    window.queue.finished.connect(finished.append)
-    window.open_file(str(source))
-    assert not window.properties.isEnabled()
-    wait_until(app, lambda: bool(finished))
-    assert window.properties.isEnabled() and window.file_entry.isEnabled()
-    assert window._single_job_id is None
-    assert window.jobs[0].status == "Failed" and window.jobs[0].error
-    assert not window.jobs[0].output
+    batch = make_batch(window, [str(bad), good], "Mixed results")
+    window.start_conversion()
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert [entry.status for entry in batch.files] == ["Failed", "Rendered"]
+    assert batch.completed == 2 and batch.status == "Failed"
+    assert batch.files[0].error
+    assert window.properties.isEnabled()
     window.close()
-    restored = MainWindow(rawtoaces, state)
-    assert restored.jobs[0].status == "Failed"
-    assert not restored.queue.busy
-    restored.close()
+
+
+def test_preview_is_explicit_and_does_not_enqueue_or_change_batch(app, tmp_path):
+    source = render_inputs(tmp_path, ["preview"])[0]
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    window.open_file(source)
+    assert window.filenames == [source] and not window.batches and not window.queue.busy
+    window.preview_selected()
+    wait_until(app, lambda: not window.queue.busy, timeout=90)
+    assert not window.preview_note.text().startswith("Preview failed"), window.preview_note.text() + window.log.toPlainText()
+    wait_until(app, lambda: bool(window.image_panel.loaded_filename))
+    assert not window.batches and window.filenames == [source]
+    assert "Preview" in window.preview_note.text()
+    first_preview = window.image_panel.loaded_filename
+    assert Path(first_preview).is_file()
+    window.properties._setters["headroom"](2.0)
+    window.preview_selected()
+    wait_until(app, lambda: not window.queue.busy and window.image_panel.loaded_filename != first_preview, timeout=90)
+    assert Path(window.image_panel.loaded_filename).is_file()
+    wait_until(app, lambda: not Path(first_preview).exists())
+    assert not output_path(source, str(tmp_path / "output")).exists()
+    window.close()
+
+
+def test_legacy_single_file_jobs_migrate_to_batches(app, tmp_path):
+    source = render_inputs(tmp_path, ["old-job"])[0]
+    state = tmp_path / "settings.ini"
+    SettingsStore(state).save({"parameters": {"headroom": 3.0}, "jobs": [
+        {"id": 7, "filename": source, "status": "Waiting", "parameters": {"headroom": 2.0}}]})
+    window = MainWindow(rawtoaces, state)
+    assert len(window.batches) == 1 and window.batches[0].parameters["headroom"] == 2.0
+    assert window.batches[0].files[0].status == "Pending"
+    assert window._next_file_id == 8 and not window.queue.busy
+    window.close()
+
+
+def test_load_batch_as_new_draft_preserves_original_settings(app, tmp_path):
+    source = render_inputs(tmp_path, ["source"])[0]
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    window.image_panel.exposure.setValue(1.5)
+    batch = make_batch(window, [source], "Original")
+    window.properties._setters["headroom"](10.0)
+    window.image_panel.exposure.setValue(0)
+    window.files.select_batch(batch.id)
+    window.load_selected_batch()
+    assert window.filenames == [source]
+    assert window.batch_name.text() == "Original copy"
+    assert window.properties.options().parameters["headroom"] == batch.parameters["headroom"]
+    assert window.image_panel.exposure.value() == 1.5
+    window.properties._setters["headroom"](12.0)
+    assert batch.parameters["headroom"] != 12.0
+    window.close()
+
+
+def test_batch_output_collisions_are_rejected_before_enqueue(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    source = render_inputs(tmp_path, ["source"])[0]
+    window = MainWindow(rawtoaces, tmp_path / "settings.ini")
+    configure_window_render(window, tmp_path)
+    make_batch(window, [source], "First")
+    window.add_paths([source])
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, message: warnings.append(message))
+    assert window.add_to_queue() is None
+    assert len(window.batches) == 1 and "same output" in warnings[0]
+    window.properties._setters["output_dir"](str(tmp_path / "different-output"))
+    assert window.add_to_queue() is not None
+    assert len(window.batches) == 2 and not window.queue.busy
+    window.close()
 
 
 def test_worker_reuses_process_and_native_cache_across_submissions(app, tmp_path):
@@ -467,6 +554,7 @@ def test_database_directory_change_recycles_worker(app, tmp_path):
 
 
 @pytest.mark.skipif(os.environ.get("RTA_TEST_OPENGL") != "1", reason="Requires a native OpenGL window")
+@pytest.mark.filterwarnings("ignore:.*QApplication.setActiveWindow.*:DeprecationWarning")
 def test_glsl_rendering_exposure_channels_views_and_orientation(app):
     view = ImageView()
     view.resize(320, 240)
@@ -480,6 +568,8 @@ def test_glsl_rendering_exposure_channels_views_and_orientation(app):
         wait_until(app, lambda: bool(view.gl_error) or (view.isValid() and view._texture is not None))
         assert not view.gl_error
         view.activateWindow()
+        # Keep keyboard checks independent of the desktop's foreground app.
+        QApplication.setActiveWindow(view)
         view.setFocus()
         wait_until(app, view.hasFocus)
         view.zoom = 2.0

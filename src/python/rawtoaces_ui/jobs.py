@@ -46,11 +46,53 @@ class RenderJob:
         return asdict(self)
 
 
+@dataclass
+class BatchJob:
+    id: int
+    name: str
+    files: list = field(default_factory=list)
+    parameters: dict = field(default_factory=dict)
+
+    @property
+    def status(self):
+        states = {item.status for item in self.files}
+        for state in ("Rendering", "Waiting", "Pending", "Failed"):
+            if state in states:
+                return state
+        return "Rendered" if self.files else "Pending"
+
+    @property
+    def completed(self):
+        return sum(item.status in ("Rendered", "Failed") for item in self.files)
+
+    def to_dict(self):
+        from dataclasses import asdict
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, value):
+        batch = cls(value["id"], value["name"], parameters=value["parameters"])
+        if not isinstance(batch.id, int) or not isinstance(batch.name, str) or not isinstance(batch.parameters, dict):
+            raise ValueError("Invalid saved batch")
+        for entry in value["files"]:
+            item = RenderJob(**entry)
+            if not isinstance(item.id, int) or not isinstance(item.filename, str) or not isinstance(item.output, str):
+                raise ValueError("Invalid saved file")
+            if item.status not in ("Pending", "Rendered", "Failed"):
+                item.status = "Pending"
+            if item.status == "Rendered" and not item.marked and not Path(item.output).is_file():
+                item.status = "Pending" if item.kind == "raw" else "Failed"
+                item.error = "The rendered output is no longer available."
+            batch.files.append(item)
+        return batch
+
+
 @dataclass(frozen=True)
 class RenderRequest:
     job_id: int
     filename: str
     options: ConversionOptions
+    batch_id: int = None
 
     @property
     def destination(self):
@@ -83,11 +125,11 @@ def validate_queue(filenames: List[str], options: ConversionOptions):
             raise ValueError("Output already exists: " + str(destination))
 
 
-def convert(filename: str, options: ConversionOptions):
+def convert(filename: str, options: ConversionOptions, converter=None):
     import rawtoaces
 
     destination = output_path(filename, options.output_dir, options.output_format)
-    converter = rawtoaces.ImageConverter()
+    converter = converter if converter is not None else rawtoaces.ImageConverter()
     settings = converter.settings
     enums = {"WB_method": settings.WBMethod, "matrix_method": settings.MatrixMethod,
              "crop_mode": settings.CropMode}
